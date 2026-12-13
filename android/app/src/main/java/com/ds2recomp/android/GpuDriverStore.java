@@ -233,7 +233,7 @@ final class GpuDriverStore {
 
     /** Adreno numbers confirmed to play in Turnip's automatic (GMEM / autotune) mode; see needsTurnipSysmem. */
     private static final java.util.Set<Integer> GMEM_CONFIRMED = new java.util.HashSet<>(java.util.Arrays.asList(
-        642, 735, 740));
+        735, 740));
 
     /**
      * Turnip runs with TU_DEBUG=sysmem (no tiled GMEM rendering) on every Adreno except the ones confirmed to play
@@ -243,9 +243,11 @@ final class GpuDriverStore {
      * already chose sysmem for the heavy passes):
      * - Adreno 630 (#52), 640 (the S10: "submit failed" / device lost at Things Betwixt at the 30 fps cap; its
      *   80-min sysmem soak ran clean), 650 / 660 (#8, #24), 710 / 720 / 722 (Stable Turnip v2 supports them in sysmem
-     *   only), 8xx (the owner's S25 and #2's 825: GMEM hangs; whitebelyash's notes say to use sysmem on A830).
-     * Automatic mode stays on: Adreno 740 (the Thor, the owner's playthrough), 735 (#31 plays on Stable Turnip v2),
-     * 642 / 642L (#47 and #53 play on Turnip v27.0.0-R3). Add a GPU here only from a report of it playing in
+     *   only), 8xx (the owner's S25 and #2's 825: GMEM hangs; whitebelyash's notes say to use sysmem on A830),
+     *   642 / 642L (until 0.6.3 in automatic mode; #53's iQOO had single-frame black patches over sunlit walls in it
+     *   with vulkan_pass_break_before_blend, gone in sysmem at the same speed, 2026-12-13).
+     * Automatic mode stays on: Adreno 740 (the Thor, the owner's playthrough), 735 (#31 plays on Stable Turnip v2).
+     * Add a GPU here only from a report of it playing in
      * automatic mode. The number comes from the sysfs name, else the chip (DeviceProfile.adrenoNumber); unknown (0)
      * means sysmem. Menu -> GPU compatibility "Tiled (gmem)" still overrides this.
      */
