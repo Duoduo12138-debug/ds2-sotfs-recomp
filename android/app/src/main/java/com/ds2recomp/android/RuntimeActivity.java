@@ -778,6 +778,20 @@ public final class RuntimeActivity extends SDLActivity {
         if (companion != null) companion.update();
     }
 
+    /** Opens the main-screen Settings dialog when the bottom companion screen's Menu button is tapped. */
+    void openSettingsFromCompanion() {
+        if (touchControls != null) {
+            touchControls.openSettingsFromController();
+        }
+    }
+
+    /** Hides the floating main-screen MENU button while the companion screen provides it on the bottom display. */
+    void setCompanionMenuMoved(boolean moved) {
+        if (touchControls != null) {
+            touchControls.setCompanionMenuMoved(moved);
+        }
+    }
+
     /** Shows or hides the performance overlay (UI thread; CTRL dialog). */
     void setPerfOverlay(boolean shown) {
         if (perfOverlay != null) perfOverlay.setShown(shown);

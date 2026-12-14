@@ -4,15 +4,21 @@ import android.app.Activity;
 import android.app.Presentation;
 import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.hardware.display.DisplayManager;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
 import android.view.Display;
+import android.view.Gravity;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
+import android.widget.FrameLayout;
+import android.widget.TextView;
 
 /**
  * The bottom screen of dual-screen devices (AYN Thor: 1240x1080, touch): the game's HUD (HP, stamina, status
@@ -36,6 +42,17 @@ final class CompanionScreen implements DisplayManager.DisplayListener {
     private final Boolean forced;
     private Presentation presentation;
     private CompanionSurface surface;
+    private FrameLayout mapContainer;
+    private CompanionMapWebView mapView;
+    private View mapDimView;
+    private TextView mapToggleBtn;
+    private boolean mapFullscreen;
+    private int mapLeft = CompanionView.MAP_LEFT;
+    private int mapTop = CompanionView.MAP_TOP;
+    private int mapW = CompanionView.MAP_RIGHT - CompanionView.MAP_LEFT;
+    private int mapH = CompanionView.MAP_BOTTOM - CompanionView.MAP_TOP;
+    private int fullW = (int) CompanionView.BASE_W;
+    private int fullH = (int) CompanionView.BASE_H;
     private boolean resumed;
 
     CompanionScreen(Activity activity) {
@@ -132,26 +149,203 @@ final class CompanionScreen implements DisplayManager.DisplayListener {
 
     private void show(Display display) {
         try {
-            surface = new CompanionSurface(activity, demo);
-            presentation = new Screen(activity, display, surface);
+            mapFullscreen = false;
+            FrameLayout root = new FrameLayout(activity);
+            root.setFocusable(false);
+            root.setFocusableInTouchMode(false);
+            root.setBackgroundColor(Color.rgb(10, 9, 8));
+
+            surface = new CompanionSurface(activity, demo, new CompanionSurface.OverlaySyncListener() {
+                @Override
+                public void onMapSlotLayout(int left, int top, int width, int height, int fw, int fh) {
+                    handler.post(() -> {
+                        mapLeft = left;
+                        mapTop = top;
+                        mapW = width;
+                        mapH = height;
+                        fullW = fw;
+                        fullH = fh;
+                        applyMapBounds();
+                    });
+                }
+
+                @Override
+                public void onOverlayState(boolean inGame, int dimAlpha) {
+                    handler.post(() -> {
+                        if (mapContainer == null) return;
+                        if (!inGame) {
+                            mapFullscreen = false;
+                            if (mapToggleBtn != null) mapToggleBtn.setText("全屏");
+                            if (mapView != null) {
+                                mapView.setFullscreen(false);
+                                mapView.setActive(false);
+                            }
+                            mapContainer.setVisibility(View.GONE);
+                        } else {
+                            applyMapBounds();
+                            mapContainer.setVisibility(View.VISIBLE);
+                            if (mapView != null) mapView.setActive(true);
+                            if (mapDimView != null) {
+                                if (dimAlpha > 0) {
+                                    mapDimView.setBackgroundColor(Color.argb(dimAlpha, 0, 0, 0));
+                                    mapDimView.setVisibility(View.VISIBLE);
+                                } else {
+                                    mapDimView.setVisibility(View.GONE);
+                                }
+                            }
+                        }
+                    });
+                }
+
+                @Override
+                public void onPositionUpdated(boolean valid, int mapId, float x, float y, float z,
+                                              float heading, float cameraHeading) {
+                    handler.post(() -> {
+                        if (mapView != null) {
+                            mapView.updateTelemetry(valid, mapId, x, y, z, heading, cameraHeading);
+                        }
+                    });
+                }
+
+                @Override
+                public void onBloodstainUpdated(boolean active, int mapId, float x, float y, float z, long souls) {
+                    handler.post(() -> {
+                        if (mapView != null) {
+                            mapView.updateBloodstain(active, mapId, x, y, z, souls);
+                        }
+                    });
+                }
+
+                @Override
+                public void onPauseToggleRequested() {
+                    handler.post(() -> {
+                        if (activity instanceof RuntimeActivity) {
+                            RuntimeActivity ra = (RuntimeActivity) activity;
+                            ra.setGamePaused(!ra.isGamePaused());
+                        }
+                    });
+                }
+
+                @Override
+                public void onMenuRequested() {
+                    handler.post(() -> {
+                        if (activity instanceof RuntimeActivity) {
+                            ((RuntimeActivity) activity).openSettingsFromCompanion();
+                        }
+                    });
+                }
+
+                @Override
+                public boolean isGamePaused() {
+                    return activity instanceof RuntimeActivity && ((RuntimeActivity) activity).isGamePaused();
+                }
+            });
+            root.addView(surface, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+
+            mapContainer = new FrameLayout(activity);
+            mapContainer.setFocusable(false);
+            mapContainer.setFocusableInTouchMode(false);
+            mapContainer.setVisibility(View.GONE);
+
+            mapView = new CompanionMapWebView(activity);
+            mapView.setActive(false);
+            mapContainer.addView(mapView, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+
+            mapToggleBtn = buildMapToggleButton();
+            FrameLayout.LayoutParams btnLp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP | Gravity.END);
+            btnLp.setMargins(0, 10, 10, 0);
+            mapContainer.addView(mapToggleBtn, btnLp);
+
+            mapDimView = new View(activity);
+            mapDimView.setFocusable(false);
+            mapDimView.setClickable(false);
+            mapDimView.setVisibility(View.GONE);
+            mapContainer.addView(mapDimView, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+
+            FrameLayout.LayoutParams mapLp = new FrameLayout.LayoutParams(mapW, mapH);
+            mapLp.leftMargin = mapLeft;
+            mapLp.topMargin = mapTop;
+            root.addView(mapContainer, mapLp);
+
+            presentation = new Screen(activity, display, root);
             presentation.show();
             surface.start();
             RuntimeActivity.nativeSetOption("companion", "1");  // the game's HUD icons are captured while shown
             CompanionAssets.ensure(activity);  // the art from the game files, once (public APKs carry none)
             applyHide();
+            if (activity instanceof RuntimeActivity) {
+                ((RuntimeActivity) activity).setCompanionMenuMoved(true);
+            }
             Log.i(TAG, "companion: showing on display " + display.getDisplayId() + " (" + display.getName() + ")");
         } catch (WindowManager.InvalidDisplayException | IllegalStateException e) {
             Log.w(TAG, "companion: cannot show on display " + display.getDisplayId(), e);
             if (surface != null) surface.stop();
+            if (mapView != null) mapView.destroyView();
             presentation = null;
             surface = null;
+            mapContainer = null;
+            mapView = null;
+            mapDimView = null;
+            mapToggleBtn = null;
         }
     }
 
+    private TextView buildMapToggleButton() {
+        TextView btn = new TextView(activity);
+        btn.setText("全屏");
+        btn.setTextColor(Color.rgb(228, 210, 166));
+        btn.setTextSize(13f);
+        btn.setTypeface(Typeface.SERIF);
+        btn.setPadding(16, 7, 16, 7);
+        btn.setFocusable(false);
+        btn.setFocusableInTouchMode(false);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(Color.argb(220, 20, 18, 16));
+        bg.setCornerRadius(4f);
+        bg.setStroke(2, Color.rgb(112, 104, 92));
+        btn.setBackground(bg);
+        btn.setOnClickListener(v -> {
+            mapFullscreen = !mapFullscreen;
+            btn.setText(mapFullscreen ? "还原" : "全屏");
+            applyMapBounds();
+            if (mapView != null) mapView.setFullscreen(mapFullscreen);
+        });
+        return btn;
+    }
+
+    private void applyMapBounds() {
+        if (mapContainer == null) return;
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) mapContainer.getLayoutParams();
+        if (lp == null) return;
+        if (mapFullscreen) {
+            lp.width = fullW > 0 ? fullW : FrameLayout.LayoutParams.MATCH_PARENT;
+            lp.height = fullH > 0 ? fullH : FrameLayout.LayoutParams.MATCH_PARENT;
+            lp.leftMargin = 0;
+            lp.topMargin = 0;
+        } else {
+            lp.width = mapW;
+            lp.height = mapH;
+            lp.leftMargin = mapLeft;
+            lp.topMargin = mapTop;
+        }
+        mapContainer.setLayoutParams(lp);
+    }
+
     private void dismiss() {
+        if (activity instanceof RuntimeActivity) {
+            ((RuntimeActivity) activity).setCompanionMenuMoved(false);
+        }
         if (surface != null) {
             surface.stop();
             RuntimeActivity.nativeSetOption("companion", "0");
+        }
+        if (mapView != null) {
+            mapView.destroyView();
         }
         if (presentation != null) {
             try {
@@ -161,6 +355,10 @@ final class CompanionScreen implements DisplayManager.DisplayListener {
         }
         presentation = null;
         surface = null;
+        mapContainer = null;
+        mapView = null;
+        mapDimView = null;
+        mapToggleBtn = null;
     }
 
     @Override public void onDisplayAdded(int displayId) { update(); }

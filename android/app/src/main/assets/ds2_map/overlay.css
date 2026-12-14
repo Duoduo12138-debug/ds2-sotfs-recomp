@@ -1,0 +1,628 @@
+:root {
+  color-scheme: dark;
+  font-family: "Noto Serif SC", "Source Han Serif SC", Georgia, "Microsoft YaHei UI", sans-serif;
+  --bg-ash: #17130e;
+  --panel-bg: rgba(18, 15, 11, 0.88);
+  --panel-bg-deep: rgba(15, 13, 10, 0.95);
+  --border-iron: rgba(140, 118, 82, 0.58);
+  --border-gold: rgba(206, 172, 108, 0.94);
+  --text-main: #e6d5ab;
+  --text-muted: #a4967d;
+  --active-bg: rgba(98, 74, 38, 0.90);
+  --ember: #e87a2e;
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+html,
+body,
+#viewport {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background: var(--bg-ash);
+  color: var(--text-main);
+  touch-action: none;
+}
+
+/* Deep charred aged leather / dark parchment cartographic paper backdrop */
+#viewport {
+  position: relative;
+  background-color: #17130e;
+  background-image:
+    radial-gradient(ellipse at 50% 48%, rgba(46, 36, 25, 0.56) 0%, rgba(25, 20, 14, 0.84) 62%, rgba(14, 11, 8, 0.98) 100%),
+    repeating-linear-gradient(0deg, rgba(186, 156, 106, 0.036) 0px, rgba(186, 156, 106, 0.036) 1px, transparent 1px, transparent 48px),
+    repeating-linear-gradient(90deg, rgba(186, 156, 106, 0.036) 0px, rgba(186, 156, 106, 0.036) 1px, transparent 1px, transparent 48px),
+    repeating-linear-gradient(0deg, rgba(206, 174, 118, 0.062) 0px, rgba(206, 174, 118, 0.062) 1px, transparent 1px, transparent 192px),
+    repeating-linear-gradient(90deg, rgba(206, 174, 118, 0.062) 0px, rgba(206, 174, 118, 0.062) 1px, transparent 1px, transparent 192px);
+}
+
+/* Pure local SVG procedural leather/parchment grain (zero external resources) */
+#viewport::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.14;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0.38 0 0 0 0.10 0 0.31 0 0 0.08 0 0 0.22 0 0.05 0 0 0 0.9 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-repeat: repeat;
+  background-size: 180px 180px;
+}
+
+/* Gentle scorched-parchment edge vignette keeping center clear and sharp */
+#viewport::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 5;
+  background: radial-gradient(ellipse at center, rgba(12, 9, 6, 0) 68%, rgba(8, 6, 4, 0.54) 100%);
+}
+
+#viewport,
+#viewport canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+#viewport canvas {
+  position: relative;
+  z-index: 1;
+  background: transparent;
+}
+
+/* Top-left region nameplate (top-right stays clear for native Fullscreen/Restore button) */
+#regionBadge {
+  position: fixed;
+  z-index: 10;
+  top: 10px;
+  left: 10px;
+  max-width: calc(100% - 108px);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 12px 5px 10px;
+  border: 1px solid var(--border-iron);
+  border-radius: 5px;
+  background: var(--panel-bg);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.55);
+  pointer-events: none;
+}
+
+#trackingDot {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: #6f685e;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.7);
+  transition: background-color 180ms ease, box-shadow 180ms ease;
+}
+
+#trackingDot.tracking {
+  background: #5ec27a;
+  box-shadow: 0 0 6px rgba(94, 194, 122, 0.65);
+}
+
+#trackingDot.mismatch {
+  background: #d49a45;
+  box-shadow: 0 0 5px rgba(212, 154, 69, 0.55);
+}
+
+#regionName {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#bloodstainBadge {
+  position: fixed;
+  z-index: 10;
+  top: 44px;
+  left: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px 4px 8px;
+  border: 1px solid rgba(98, 224, 152, 0.72);
+  border-radius: 5px;
+  background: rgba(14, 22, 18, 0.90);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.6);
+  color: #b8f7d0;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+#bloodstainBadge.hidden {
+  display: none;
+}
+
+#bloodstainBadge .soul-icon {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: rgba(84, 218, 144, 0.22);
+  border: 1px solid rgba(114, 236, 168, 0.85);
+  color: #82f5b4;
+  font-size: 11px;
+  line-height: 16px;
+  text-align: center;
+  flex: 0 0 auto;
+}
+
+#bloodstainClear {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #a8c7b4;
+  font-size: 14px;
+  line-height: 20px;
+  text-align: center;
+  cursor: pointer;
+}
+
+/* Bottom minimal touch toolbar */
+#bottomBar {
+  position: fixed;
+  z-index: 12;
+  left: 50%;
+  bottom: 10px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 4px 7px;
+  border: 1px solid var(--border-iron);
+  border-radius: 999px;
+  background: var(--panel-bg);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.62);
+  max-width: calc(100% - 16px);
+}
+
+.pill {
+  height: 32px;
+  min-width: 58px;
+  padding: 0 13px;
+  border: 1px solid rgba(140, 118, 82, 0.42);
+  border-radius: 999px;
+  background: rgba(26, 23, 19, 0.92);
+  color: #bfb094;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  outline: none;
+  white-space: nowrap;
+}
+
+.pill:active {
+  transform: scale(0.96);
+}
+
+.pill.active {
+  border-color: var(--border-gold);
+  background: var(--active-bg);
+  color: #f3e4c2;
+  box-shadow: inset 0 0 8px rgba(200, 168, 107, 0.18);
+}
+
+.pill.cutting {
+  border-color: rgba(110, 196, 138, 0.88);
+  box-shadow: 0 0 8px rgba(94, 194, 122, 0.28);
+}
+
+/* Compact marker filter drawer */
+#markerDrawer {
+  position: fixed;
+  z-index: 11;
+  left: 50%;
+  bottom: 56px;
+  transform: translateX(-50%);
+  width: min(440px, calc(100% - 24px));
+  padding: 10px 11px 8px;
+  border: 1px solid var(--border-iron);
+  border-radius: 8px;
+  background: var(--panel-bg-deep);
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.72);
+}
+
+#markerDrawer.hidden {
+  display: none;
+}
+
+.drawer-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.chip {
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid rgba(140, 118, 82, 0.36);
+  border-radius: 5px;
+  background: rgba(25, 22, 19, 0.92);
+  color: #9e917a;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  outline: none;
+  white-space: nowrap;
+}
+
+.chip:active {
+  transform: scale(0.97);
+}
+
+.chip.active {
+  border-color: var(--border-gold);
+  background: rgba(88, 68, 36, 0.88);
+  color: #f2e2be;
+}
+
+.chip.bonfire.active {
+  border-color: rgba(232, 122, 46, 0.92);
+  background: rgba(108, 48, 18, 0.90);
+  color: #ffd5b0;
+}
+
+.chip.secret.active {
+  border-color: rgba(112, 188, 186, 0.85);
+  background: rgba(28, 68, 72, 0.88);
+  color: #c8f0ee;
+}
+
+.chip.npc.active {
+  border-color: rgba(98, 184, 134, 0.85);
+  background: rgba(28, 68, 46, 0.88);
+  color: #caf0da;
+}
+
+.chip.route.active {
+  border-color: rgba(212, 166, 78, 0.88);
+  background: rgba(86, 65, 26, 0.88);
+  color: #f7e4b4;
+}
+
+.chip.pins.active {
+  border-color: rgba(218, 178, 92, 0.92);
+  background: rgba(94, 70, 28, 0.90);
+  color: #fae6b8;
+}
+
+.chip.clear-pins {
+  border-color: rgba(160, 98, 72, 0.46);
+  background: rgba(34, 20, 17, 0.92);
+  color: #c89d8a;
+}
+
+.chip.clear-pins.confirm {
+  border-color: rgba(235, 112, 82, 0.95);
+  background: rgba(128, 38, 24, 0.94);
+  color: #ffe2d6;
+}
+
+/* Long-press tactile gold ring */
+#longPressRing {
+  position: fixed;
+  z-index: 20;
+  width: 56px;
+  height: 56px;
+  margin-left: -28px;
+  margin-top: -28px;
+  border-radius: 50%;
+  border: 2px solid rgba(218, 180, 102, 0.92);
+  box-shadow: 0 0 12px rgba(218, 180, 102, 0.45), inset 0 0 8px rgba(218, 180, 102, 0.25);
+  pointer-events: none;
+  transform: scale(0.35);
+  opacity: 0;
+}
+
+#longPressRing.active {
+  animation: ds2LongPressRing 310ms ease-out forwards;
+}
+
+@keyframes ds2LongPressRing {
+  0% {
+    transform: scale(0.35);
+    opacity: 0.25;
+  }
+  70% {
+    transform: scale(1.06);
+    opacity: 0.95;
+  }
+  100% {
+    transform: scale(1.22);
+    opacity: 0.85;
+  }
+}
+
+/* Compact 4-in-1 dark-iron gold-rimmed pin creation bar */
+#pinCreateMenu {
+  position: fixed;
+  z-index: 22;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 7px;
+  border: 1px solid var(--border-gold);
+  border-radius: 8px;
+  background: rgba(12, 11, 9, 0.96);
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.82), inset 0 0 10px rgba(200, 168, 107, 0.12);
+}
+
+#pinCreateMenu.hidden {
+  display: none;
+}
+
+.pin-option {
+  min-width: 52px;
+  padding: 5px 7px 4px;
+  border: 1px solid rgba(140, 118, 82, 0.42);
+  border-radius: 6px;
+  background: rgba(24, 21, 17, 0.94);
+  color: var(--text-main);
+  font: inherit;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  cursor: pointer;
+  outline: none;
+}
+
+.pin-option:active {
+  transform: scale(0.94);
+  border-color: var(--border-gold);
+}
+
+.pin-badge {
+  width: 24px;
+  height: 24px;
+  border-radius: 4px;
+  transform: rotate(45deg);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid #0b0a08;
+  box-shadow: 0 0 0 1px rgba(226, 196, 128, 0.72);
+  margin: 2px 0;
+}
+
+.pin-badge > span {
+  transform: rotate(-45deg);
+  font-size: 12px;
+  font-weight: 900;
+  line-height: 1;
+  color: #100d0a;
+}
+
+.pin-badge.branch { background: #52c48c; }
+.pin-badge.pharros { background: #cf8c46; }
+.pin-badge.lock { background: #dfc062; }
+.pin-badge.memo { background: #e2744a; }
+
+.pin-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: #e6d5ac;
+  white-space: nowrap;
+}
+
+/* Compact pin info card when tapping an existing pin */
+#pinInfoCard {
+  position: fixed;
+  z-index: 22;
+  min-width: 176px;
+  max-width: 250px;
+  padding: 8px 10px 9px;
+  border: 1px solid var(--border-gold);
+  border-radius: 8px;
+  background: rgba(12, 11, 9, 0.96);
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.82);
+}
+
+#pinInfoCard.hidden {
+  display: none;
+}
+
+#pinInfoTitle {
+  font-size: 12px;
+  font-weight: 600;
+  color: #f2e2be;
+  margin-bottom: 8px;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pin-card-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.pin-action-btn {
+  flex: 1 1 0;
+  height: 30px;
+  border: 1px solid rgba(168, 140, 92, 0.56);
+  border-radius: 5px;
+  background: rgba(34, 29, 22, 0.95);
+  color: #eedcb4;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  outline: none;
+}
+
+.pin-action-btn:active {
+  transform: scale(0.96);
+}
+
+.pin-action-btn.danger {
+  border-color: rgba(196, 94, 72, 0.68);
+  background: rgba(66, 24, 18, 0.94);
+  color: #f7c5b8;
+}
+
+.pin-action-btn.primary {
+  border-color: rgba(206, 172, 108, 0.78);
+  background: rgba(74, 56, 28, 0.94);
+  color: #f5e5be;
+}
+
+.pin-action-btn.done {
+  border-color: rgba(108, 178, 134, 0.72);
+  background: rgba(26, 56, 38, 0.94);
+  color: #c9f2d8;
+}
+
+/* Compact dark-iron card when tapping any map marker */
+#markerInfoCard {
+  position: fixed;
+  z-index: 22;
+  min-width: 192px;
+  max-width: 268px;
+  padding: 8px 10px 9px;
+  border: 1px solid var(--border-gold);
+  border-radius: 8px;
+  background: rgba(12, 11, 9, 0.96);
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.84), inset 0 0 10px rgba(200, 168, 107, 0.10);
+}
+
+#markerInfoCard.hidden {
+  display: none;
+}
+
+.marker-card-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.marker-card-badge {
+  flex: 0 0 auto;
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px solid rgba(206, 172, 108, 0.55);
+  background: rgba(54, 42, 24, 0.9);
+  color: #ebd6a4;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+.marker-card-badge.bonfire { border-color: rgba(232, 122, 46, 0.8); background: rgba(94, 42, 16, 0.92); color: #ffd4ae; }
+.marker-card-badge.secret { border-color: rgba(102, 198, 196, 0.8); background: rgba(24, 62, 66, 0.92); color: #c8f2f0; }
+.marker-card-badge.npc { border-color: rgba(98, 188, 136, 0.8); background: rgba(24, 62, 40, 0.92); color: #caf2da; }
+.marker-card-badge.weapon { border-color: rgba(208, 116, 104, 0.8); background: rgba(74, 32, 28, 0.92); color: #f7cec8; }
+.marker-card-badge.ring { border-color: rgba(218, 180, 92, 0.85); background: rgba(80, 62, 24, 0.92); color: #fae7b6; }
+.marker-card-badge.spell { border-color: rgba(140, 166, 232, 0.8); background: rgba(34, 46, 78, 0.92); color: #d6e4ff; }
+.marker-card-badge.completed { border-color: rgba(146, 160, 173, 0.65); background: rgba(40, 44, 48, 0.92); color: #c6d0d8; }
+
+#markerInfoTitle {
+  font-size: 13px;
+  font-weight: 700;
+  color: #f4e5c2;
+  letter-spacing: 0.02em;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.marker-card-meta {
+  font-size: 11px;
+  color: #b7a88d;
+  line-height: 1.35;
+  margin-bottom: 7px;
+}
+
+.marker-card-hint {
+  font-size: 11px;
+  color: #d7c7a4;
+  line-height: 1.35;
+  margin: -3px 0 8px;
+  padding: 4px 6px;
+  border-left: 2px solid rgba(206, 172, 108, 0.55);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.marker-card-hint.hidden,
+#markerToggleDoneBtn.hidden {
+  display: none;
+}
+
+.drawer-note {
+  margin-top: 7px;
+  text-align: center;
+  font-size: 10px;
+  color: var(--text-muted);
+  letter-spacing: 0.02em;
+}
+
+/* Fullscreen (1024x768) gentle scale-up */
+body.fullscreen #regionBadge {
+  top: 12px;
+  left: 12px;
+  padding: 6px 14px 6px 12px;
+}
+
+body.fullscreen #regionName {
+  font-size: 14px;
+}
+
+body.fullscreen #bottomBar {
+  bottom: 14px;
+  gap: 10px;
+  padding: 5px 10px;
+}
+
+body.fullscreen .pill {
+  height: 36px;
+  min-width: 68px;
+  padding: 0 16px;
+  font-size: 14px;
+}
+
+body.fullscreen #markerDrawer {
+  bottom: 66px;
+  width: min(480px, calc(100% - 32px));
+}
+
+body.fullscreen .chip {
+  height: 34px;
+  font-size: 13px;
+}

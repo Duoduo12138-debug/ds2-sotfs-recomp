@@ -202,6 +202,18 @@ final class TouchControlsView extends View {
     }
 
     /** CTRL removed by "Hide the CTRL button 30 s after the start": Android Back opens Settings instead. */
+    private boolean companionMenuMoved;
+
+    void setCompanionMenuMoved(boolean moved) {
+        if (companionMenuMoved == moved) return;
+        companionMenuMoved = moved;
+        invalidate();
+    }
+
+    private boolean ctrlShownOnMain(long now) {
+        return (!companionMenuMoved || editing || settingsDialogOpen) && ctrl.visible(now);
+    }
+
     boolean ctrlGone() { return ctrl.gone(SystemClock.uptimeMillis()); }
 
     /** Android Back while CTRL is gone: the Settings dialog, unless it or the layout editor is already open. */
@@ -287,7 +299,7 @@ final class TouchControlsView extends View {
         long now = SystemClock.uptimeMillis();
         layoutCtrl(now);
         boolean onTab = ctrl.retracted() && ctrl.hitTab(x, y);
-        if (!ctrl.visible(now) || !(onTab || (!ctrl.retracted() && onCtrl(x, y)))) return false;
+        if (!ctrlShownOnMain(now) || !(onTab || (!ctrl.retracted() && onCtrl(x, y)))) return false;
         mouseOnCtrl = true;
         ctrl.activity(now);
         syncCtrlPin();
@@ -1065,7 +1077,7 @@ final class TouchControlsView extends View {
             long now = SystemClock.uptimeMillis();
             layoutCtrl(now);
             boolean onTab = ctrl.retracted() && ctrl.hitTab(x, y);
-            if (ctrl.visible(now) && settingsPointer == -1 && (onTab
+            if (ctrlShownOnMain(now) && settingsPointer == -1 && (onTab
                     || (!ctrl.retracted() && onCtrl(x, y)))) {
                 // A touch on the retracted tab only brings CTRL back.
                 settingsPointer = id;
@@ -1375,7 +1387,7 @@ final class TouchControlsView extends View {
 
     private void drawCtrl(Canvas canvas) {
         long now = SystemClock.uptimeMillis();
-        if (!ctrl.visible(now)) return;
+        if (!ctrlShownOnMain(now)) return;
         float progress = layoutCtrl(now);
         float radius = settingRadius();
         // Follows the layout's opacity slider (#253), fainter as a retracted tab.

@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>黑魂2 3D 地图</title>
+  <link rel="stylesheet" href="overlay.css">
+  <script src="js/lib/three-r73.min.js"></script>
+  <script src="js/lib/underscore-1.8.3.min.js"></script>
+  <script src="js/Config.js"></script>
+  <script src="js/BigShader.js"></script>
+  <script src="js/Locale.en.js"></script>
+  <script src="js/Collectibles.generated.js"></script>
+  <script src="js/Secrets.generated.js"></script>
+</head>
+<body>
+  <main id="viewport" aria-label="3D 地图视图"></main>
+
+  <!-- Top-left minimal region badge (top-right intentionally kept clear for native Fullscreen/Restore button) -->
+  <div id="regionBadge" role="status" aria-live="polite">
+    <span id="trackingDot" class="dot waiting"></span>
+    <span id="regionName">如蜜</span>
+  </div>
+
+  <!-- Compact lost-souls / bloodstain pill (only visible when player has unrecovered dropped souls) -->
+  <div id="bloodstainBadge" class="hidden" role="button" aria-label="丢魂位置">
+    <span class="soul-icon">魂</span>
+    <span id="bloodstainText">丢魂 0</span>
+    <button id="bloodstainClear" type="button" aria-label="清除丢魂标记">×</button>
+  </div>
+
+  <!-- Compact marker filter drawer above bottom toolbar -->
+  <section id="markerDrawer" class="hidden" aria-label="地图标记筛选">
+    <div class="drawer-grid">
+      <button id="bonfireButton" type="button" class="chip bonfire active">篝火</button>
+      <button id="secretButton" type="button" class="chip secret active">隐藏/暗道</button>
+      <button id="pinsButton" type="button" class="chip pins active">我的图钉 (0)</button>
+      <button id="npcButton" type="button" class="chip npc">NPC</button>
+      <button id="routeButton" type="button" class="chip route">探索路线</button>
+      <button id="itemButton" type="button" class="chip item">关键道具</button>
+      <button id="weaponButton" type="button" class="chip weapon">武器盾牌</button>
+      <button id="ringButton" type="button" class="chip ring">戒指</button>
+      <button id="spellButton" type="button" class="chip spell">法术</button>
+      <button id="edgeButton" type="button" class="chip edge">地形边线</button>
+      <button id="clearMapPinsButton" type="button" class="chip clear-pins">清空本图</button>
+    </div>
+    <div class="drawer-note">长按地图可插暗金备忘图钉 · 默认开启篝火、暗道与我的图钉</div>
+  </section>
+
+  <!-- Tactile gold ring shown during long-press pin placement -->
+  <div id="longPressRing" aria-hidden="true"></div>
+
+  <!-- 4-in-1 dark-iron gold-rimmed pin creation bar -->
+  <div id="pinCreateMenu" class="hidden" role="menu" aria-label="添加备忘图钉">
+    <button type="button" class="pin-option" data-pin-type="branch">
+      <span class="pin-badge branch"><span>木</span></span>
+      <span class="pin-label">香木</span>
+    </button>
+    <button type="button" class="pin-option" data-pin-type="pharros">
+      <span class="pin-badge pharros"><span>机</span></span>
+      <span class="pin-label">法洛斯</span>
+    </button>
+    <button type="button" class="pin-option" data-pin-type="lock">
+      <span class="pin-badge lock"><span>锁</span></span>
+      <span class="pin-label">锁门</span>
+    </button>
+    <button type="button" class="pin-option" data-pin-type="memo">
+      <span class="pin-badge memo"><span>钉</span></span>
+      <span class="pin-label">备忘</span>
+    </button>
+  </div>
+
+  <!-- Compact dark-iron card shown when tapping an existing pin -->
+  <div id="pinInfoCard" class="hidden" role="dialog" aria-label="图钉详情">
+    <div id="pinInfoTitle">备忘 · 如蜜</div>
+    <div class="pin-card-actions">
+      <button id="pinCenterBtn" type="button" class="pin-action-btn">居中</button>
+      <button id="pinDeleteBtn" type="button" class="pin-action-btn danger">删除</button>
+    </div>
+  </div>
+
+  <!-- Compact dark-iron card shown when tapping any map marker -->
+  <div id="markerInfoCard" class="hidden" role="dialog" aria-label="标记详情">
+    <div class="marker-card-head">
+      <span id="markerInfoBadge" class="marker-card-badge">标记</span>
+      <span id="markerInfoTitle">名称</span>
+    </div>
+    <div id="markerInfoMeta" class="marker-card-meta"></div>
+    <div id="markerInfoHint" class="marker-card-hint hidden"></div>
+    <div class="pin-card-actions">
+      <button id="markerCenterBtn" type="button" class="pin-action-btn">居中</button>
+      <button id="markerToggleDoneBtn" type="button" class="pin-action-btn primary">标记已拾取</button>
+    </div>
+  </div>
+
+  <!-- Bottom minimal touch toolbar (5 finger-friendly pill buttons) -->
+  <nav id="bottomBar" aria-label="地图控制栏">
+    <button id="followButton" type="button" class="pill active">跟随</button>
+    <button id="interiorButton" type="button" class="pill active">剖切</button>
+    <button id="viewPresetButton" type="button" class="pill active">平面</button>
+    <button id="centerButton" type="button" class="pill">居中</button>
+    <button id="markerDrawerButton" type="button" class="pill">标记</button>
+  </nav>
+
+  <!-- Hidden legacy hooks kept for internal compatibility -->
+  <div id="legacyHidden" style="display:none" aria-hidden="true">
+    <select id="mapSelect"></select>
+    <button id="viewButton" type="button"></button>
+    <section id="routePanel"></section>
+    <section id="itemPanel"></section>
+    <div id="playerStatus"></div>
+    <div id="status"></div>
+    <div id="gamepadStatus"></div>
+  </div>
+
+  <script src="overlay.js"></script>
+</body>
+</html>

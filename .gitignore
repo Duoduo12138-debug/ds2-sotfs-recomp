@@ -73,4 +73,10 @@ android/.gradle/
 android/build/
 android/app/build/
 android/local.properties
+android/pocket_ext/build-arm64/
+!android/pocket_ext/CMakeLists.txt
+!android/app/src/main/assets/
+android/app/src/main/assets/*
+!android/app/src/main/assets/ds2_map/
+android/app/src/main/assets/ds2_map/data/
 !CLAUDE.md

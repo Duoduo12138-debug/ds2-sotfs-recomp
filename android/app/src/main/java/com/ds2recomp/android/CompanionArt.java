@@ -206,6 +206,40 @@ final class CompanionArt {
         c.drawBitmap(b, src, dst, paint);
     }
 
+    /**
+     * Draws a piece as a 9-slice so its four corners (insetX x insetY in game pixels, drawn at cornerScale) keep their
+     * exact ornate shape while the straight edges stretch to fit w x h.
+     */
+    void drawNineSlice(Canvas c, String name, float x, float y, float w, float h,
+                       float insetX, float insetY, float cornerScale, int alpha) {
+        Bitmap b = piece(name);
+        int[] gs = size(name);
+        if (b == null || gs[0] == 0 || gs[1] == 0) return;
+        float kx = b.getWidth() / (float) gs[0];
+        float ky = b.getHeight() / (float) gs[1];
+        int sx = Math.min(b.getWidth() / 2, Math.round(insetX * kx));
+        int sy = Math.min(b.getHeight() / 2, Math.round(insetY * ky));
+        float dx = Math.min(w * 0.45f, insetX * cornerScale);
+        float dy = Math.min(h * 0.45f, insetY * cornerScale);
+
+        int[] srcX = { 0, sx, b.getWidth() - sx, b.getWidth() };
+        int[] srcY = { 0, sy, b.getHeight() - sy, b.getHeight() };
+        float[] dstX = { x, x + dx, x + w - dx, x + w };
+        float[] dstY = { y, y + dy, y + h - dy, y + h };
+
+        paint.setAlpha(alpha);
+        paint.setColorFilter(null);
+        for (int row = 0; row < 3; row++) {
+            if (srcY[row + 1] <= srcY[row] || dstY[row + 1] <= dstY[row]) continue;
+            for (int col = 0; col < 3; col++) {
+                if (srcX[col + 1] <= srcX[col] || dstX[col + 1] <= dstX[col]) continue;
+                src.set(srcX[col], srcY[row], srcX[col + 1], srcY[row + 1]);
+                dst.set(dstX[col], dstY[row], dstX[col + 1], dstY[row + 1]);
+                c.drawBitmap(b, src, dst, paint);
+            }
+        }
+    }
+
     /** Draws the first frac of a fill piece, squeezed into w * frac (the game's bars stretch their fill). */
     void drawFill(Canvas c, String name, float x, float y, float w, float h, float frac, int alpha) {
         if (frac <= 0) return;

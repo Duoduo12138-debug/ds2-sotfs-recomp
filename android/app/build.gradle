@@ -10,8 +10,8 @@ apply from: '../sdl-java.gradle'
 // package the Java side without them.
 def jniLibsDir = file('src/main/jniLibs/arm64-v8a')
 def requiredLibraries = ['libmain.so', 'libSDL3.so', 'libc++_shared.so', 'librexruntime.so', 'librexgpu-xenos.so']
-// libadrenotools hook libraries: present only when the custom Vulkan driver loader is built.
-def optionalLibraries = ['libhook_impl.so', 'libmain_hook.so', 'libfile_redirect_hook.so', 'libgsl_alloc_hook.so']
+// libadrenotools hook libraries + pocket_ext companion memory reader.
+def optionalLibraries = ['libhook_impl.so', 'libmain_hook.so', 'libfile_redirect_hook.so', 'libgsl_alloc_hook.so', 'libds2_pocket_ext.so']
 def skipNativeCheck = (project.findProperty('ds2SkipNativeCheck') ?: 'false').toString().toBoolean()
 def checkNativeLibraries = tasks.register('checkNativeLibraries') {
     onlyIf { !skipNativeCheck }
