@@ -23,7 +23,9 @@
 // - Static current mapId: 0x83444B5C (uint32 BE; e.g. Majula = 0x0A040000, Things Betwixt = 0x0A020000)
 
 #include <android/log.h>
+#include <dlfcn.h>
 #include <jni.h>
+#include <sys/mman.h>
 #include <sys/uio.h>
 #include <unistd.h>
 
@@ -35,6 +37,8 @@
 #include <cstdio>
 #include <cstring>
 #include <limits>
+#include <mutex>
+#include <string>
 #include <unordered_set>
 #include <vector>
 
@@ -52,6 +56,195 @@ constexpr size_t kPlayerBlockBytes = kPlayerBlockWords * 4;
 
 std::atomic<uint8_t*> g_base{nullptr};
 std::atomic<uint32_t> g_player{0};
+
+// --- Runtime ARM64 inline hook on libmain.so::sub_82F52870 (FE text draw) ---
+// Strictly verified 16-byte prologue; skips safely if libmain.so ever changes.
+using TextDrawFn = void (*)(void* ctx, uint8_t* base);
+
+constexpr uint32_t kExpectedPrologue[4] = {
+    0xd106c3ffu,  // sub sp, sp, #0x1b0
+    0xfd00a3e8u,  // str d8, [sp, #0x140]
+    0xa9157bfdu,  // stp x29, x30, [sp, #0x150]
+    0xa9166ffcu,  // stp x28, x27, [sp, #0x160]
+};
+constexpr uint32_t kArm64LdrX16Pc8 = 0x58000050u;  // ldr x16, #8
+constexpr uint32_t kArm64BrX16 = 0xd61f0200u;      // br x16
+
+// Production mode: zero hot-path logging.
+constexpr bool kSpellTextProbe = false;
+
+// Verified on Pocket DS (1280x720 virtual FE canvas):
+//   Spell cast count: x ~ 193.4, y ~ 402.2
+//   Spell name:       x ~ 238.3, y ~ 402.2
+constexpr float kSpellMinX = 170.0f;
+constexpr float kSpellMaxX = 420.0f;
+constexpr float kSpellMinY = 380.0f;
+constexpr float kSpellMaxY = 430.0f;
+constexpr float kSpellSplitX = 225.0f;
+constexpr int64_t kSpellExpireMs = 300;
+
+std::atomic<int> g_hook_state{0};  // 0=uninitialized, 1=installed, -1=skipped/failed
+TextDrawFn g_orig_sub_82F52870 = nullptr;
+std::atomic<bool> g_spell_hud_active{false};
+std::atomic<bool> g_spell_hide_enabled{false};
+
+std::mutex g_spell_mutex;
+std::string g_spell_name;
+std::string g_spell_count;
+std::atomic<int64_t> g_spell_name_ms{0};
+std::atomic<int64_t> g_spell_count_ms{0};
+
+inline int64_t NowMonoMs() {
+  using namespace std::chrono;
+  return duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count();
+}
+
+inline uint32_t GuestLoad32Direct(const uint8_t* base, uint32_t addr) {
+  if (!base || addr < 0x40000000u || addr >= 0xC0000000u - 4u) return 0;
+  uint32_t raw = 0;
+  std::memcpy(&raw, base + addr, 4);
+  return __builtin_bswap32(raw);
+}
+
+inline float GuestLoadFloatDirect(const uint8_t* base, uint32_t addr) {
+  const uint32_t u = GuestLoad32Direct(base, addr);
+  float f = 0.0f;
+  std::memcpy(&f, &u, 4);
+  return f;
+}
+
+std::string GuestUtf16Direct(const uint8_t* base, uint32_t addr) {
+  std::string out;
+  if (!base || addr < 0x40000000u || addr >= 0xC0000000u - 128u) return out;
+  for (uint32_t i = 0; i < 64; ++i) {
+    const uint32_t c = (uint32_t(base[addr + 2 * i]) << 8) | base[addr + 2 * i + 1];
+    if (!c) break;
+    if (c < 0x80u) {
+      out += char(c);
+    } else if (c < 0x800u) {
+      out += char(0xC0u | (c >> 6));
+      out += char(0x80u | (c & 0x3Fu));
+    } else {
+      out += char(0xE0u | (c >> 12));
+      out += char(0x80u | ((c >> 6) & 0x3Fu));
+      out += char(0x80u | (c & 0x3Fu));
+    }
+  }
+  return out;
+}
+
+void Hook_sub_82F52870(void* ctx, uint8_t* base) {
+  if (g_spell_hud_active.load(std::memory_order_relaxed) && ctx && base) {
+    const auto* ctxBytes = reinterpret_cast<const uint8_t*>(ctx);
+    uint32_t r5 = 0;
+    std::memcpy(&r5, ctxBytes + 0x28, 4);  // verified from sub_82F52870 @ 153b2a8: ldr w20, [x28, #0x28]
+    if (r5 >= 0x40000000u && r5 < 0xC0000000u - 16u) {
+      const float x = GuestLoadFloatDirect(base, r5);
+      const float y = GuestLoadFloatDirect(base, r5 + 4u);
+      if (y >= kSpellMinY && y <= kSpellMaxY && x >= kSpellMinX && x <= kSpellMaxX) {
+        uint32_t r3 = 0;
+        std::memcpy(&r3, ctxBytes + 0x00, 4);  // verified from sub_82F52870 @ 153b31c: ldr w25, [x28]
+        const uint32_t textPtr = GuestLoad32Direct(base, r3 + 0x2Cu);
+        std::string text = GuestUtf16Direct(base, textPtr);
+        const int64_t nowMs = NowMonoMs();
+        {
+          std::lock_guard<std::mutex> lk(g_spell_mutex);
+          if (x < kSpellSplitX) {
+            g_spell_count = std::move(text);
+            g_spell_count_ms.store(nowMs, std::memory_order_release);
+          } else {
+            g_spell_name = std::move(text);
+            g_spell_name_ms.store(nowMs, std::memory_order_release);
+          }
+        }
+        if (g_spell_hide_enabled.load(std::memory_order_relaxed)) {
+          return;  // Erase residual spell count/name from top screen
+        }
+      }
+    }
+  }
+  g_orig_sub_82F52870(ctx, base);
+}
+
+void EnsureTextHookInstalled() {
+  int expected = 0;
+  if (!g_hook_state.compare_exchange_strong(expected, 2, std::memory_order_acq_rel)) {
+    return;
+  }
+
+  void* lib = dlopen("libmain.so", RTLD_NOLOAD | RTLD_NOW);
+  if (!lib) {
+    __android_log_print(ANDROID_LOG_WARN, kTag, "spell hook: libmain.so not loaded yet");
+    g_hook_state.store(0, std::memory_order_release);  // retry next poll
+    return;
+  }
+  void* sym = dlsym(lib, "sub_82F52870");
+  if (!sym) {
+    __android_log_print(ANDROID_LOG_WARN, kTag, "spell hook: sub_82F52870 symbol not found; skipped");
+    g_hook_state.store(-1, std::memory_order_release);
+    return;
+  }
+
+  uint32_t actual[4] = {};
+  std::memcpy(actual, sym, sizeof(actual));
+  if (std::memcmp(actual, kExpectedPrologue, sizeof(actual)) != 0) {
+    __android_log_print(ANDROID_LOG_WARN, kTag,
+                        "spell hook: prologue mismatch (%08x %08x %08x %08x); skipped safely",
+                        actual[0], actual[1], actual[2], actual[3]);
+    g_hook_state.store(-1, std::memory_order_release);
+    return;
+  }
+
+  const size_t pageSize = static_cast<size_t>(sysconf(_SC_PAGESIZE));
+  void* tramp = mmap(nullptr, pageSize, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+  if (tramp == MAP_FAILED) {
+    __android_log_print(ANDROID_LOG_WARN, kTag, "spell hook: mmap failed; skipped");
+    g_hook_state.store(-1, std::memory_order_release);
+    return;
+  }
+
+  auto* trampWords = reinterpret_cast<uint32_t*>(tramp);
+  std::memcpy(trampWords, kExpectedPrologue, sizeof(kExpectedPrologue));
+  trampWords[4] = kArm64LdrX16Pc8;
+  trampWords[5] = kArm64BrX16;
+  const uint64_t resumeAddr = reinterpret_cast<uintptr_t>(sym) + 16u;
+  std::memcpy(&trampWords[6], &resumeAddr, sizeof(resumeAddr));
+  __builtin___clear_cache(reinterpret_cast<char*>(tramp), reinterpret_cast<char*>(tramp) + 32);
+
+  if (mprotect(tramp, pageSize, PROT_READ | PROT_EXEC) != 0) {
+    munmap(tramp, pageSize);
+    __android_log_print(ANDROID_LOG_WARN, kTag, "spell hook: mprotect(tramp RX) failed; skipped");
+    g_hook_state.store(-1, std::memory_order_release);
+    return;
+  }
+
+  g_orig_sub_82F52870 = reinterpret_cast<TextDrawFn>(tramp);
+
+  const uintptr_t targetAddr = reinterpret_cast<uintptr_t>(sym);
+  const uintptr_t pageStart = targetAddr & ~(pageSize - 1u);
+  const size_t protectLen = ((targetAddr + 16u - pageStart) + pageSize - 1u) & ~(pageSize - 1u);
+  if (mprotect(reinterpret_cast<void*>(pageStart), protectLen, PROT_READ | PROT_WRITE | PROT_EXEC) != 0) {
+    munmap(tramp, pageSize);
+    g_orig_sub_82F52870 = nullptr;
+    __android_log_print(ANDROID_LOG_WARN, kTag, "spell hook: mprotect(RWX) failed; skipped");
+    g_hook_state.store(-1, std::memory_order_release);
+    return;
+  }
+
+  uint32_t patch[4] = {};
+  patch[0] = kArm64LdrX16Pc8;
+  patch[1] = kArm64BrX16;
+  const uint64_t hookAddr = reinterpret_cast<uintptr_t>(&Hook_sub_82F52870);
+  std::memcpy(&patch[2], &hookAddr, sizeof(hookAddr));
+  std::memcpy(sym, patch, sizeof(patch));
+  __builtin___clear_cache(reinterpret_cast<char*>(sym), reinterpret_cast<char*>(sym) + 16);
+  mprotect(reinterpret_cast<void*>(pageStart), protectLen, PROT_READ | PROT_EXEC);
+
+  g_hook_state.store(1, std::memory_order_release);
+  __android_log_print(ANDROID_LOG_INFO, kTag,
+                      "spell hook: installed cleanly on sub_82F52870 @ 0x%016llx (probe=%d)",
+                      (unsigned long long)targetAddr, kSpellTextProbe ? 1 : 0);
+}
 
 bool CopyFromBase(uint8_t* base, uint32_t addr, void* dst, size_t len) {
   if (!base || addr < 0x10000u || uint64_t(addr) + len > 0x100000000ull) return false;
@@ -208,6 +401,7 @@ uint32_t ScanHeapForPlayer(uint8_t* base, float* outX, float* outY, float* outZ,
 extern "C" __attribute__((visibility("default"))) JNIEXPORT jboolean JNICALL
 Java_com_ds2recomp_android_PocketExtBridge_nativePoll(
     JNIEnv* env, jclass, jlong pidHint, jfloatArray outFloats, jintArray outInts) {
+  EnsureTextHookInstalled();
   const uint32_t hint = static_cast<uint32_t>(pidHint & 0xFFFFFFFFull);
   uint8_t* base = LocateGuestBase(hint);
   const float nanVal = std::numeric_limits<float>::quiet_NaN();
@@ -257,6 +451,39 @@ Java_com_ds2recomp_android_PocketExtBridge_nativePoll(
     env->SetIntArrayRegion(outInts, 0, 3, ivals);
   }
   return ivals[0] != 0 ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" __attribute__((visibility("default"))) JNIEXPORT void JNICALL
+Java_com_ds2recomp_android_PocketExtBridge_nativeSetSpellHudState(
+    JNIEnv*, jclass, jboolean hudActive, jboolean hideEnabled) {
+  g_spell_hud_active.store(hudActive == JNI_TRUE, std::memory_order_relaxed);
+  g_spell_hide_enabled.store(hideEnabled == JNI_TRUE, std::memory_order_relaxed);
+  if (hudActive != JNI_TRUE) {
+    g_spell_name_ms.store(0, std::memory_order_relaxed);
+    g_spell_count_ms.store(0, std::memory_order_relaxed);
+  }
+}
+
+extern "C" __attribute__((visibility("default"))) JNIEXPORT jstring JNICALL
+Java_com_ds2recomp_android_PocketExtBridge_nativeGetSpellText(JNIEnv* env, jclass) {
+  const int64_t nowMs = NowMonoMs();
+  const int64_t countTs = g_spell_count_ms.load(std::memory_order_acquire);
+  const int64_t nameTs = g_spell_name_ms.load(std::memory_order_acquire);
+  const bool countFresh = countTs != 0 && (nowMs - countTs) <= kSpellExpireMs;
+  const bool nameFresh = nameTs != 0 && (nowMs - nameTs) <= kSpellExpireMs;
+  if (!countFresh && !nameFresh) {
+    return env->NewStringUTF("");
+  }
+  std::string combined;
+  {
+    std::lock_guard<std::mutex> lk(g_spell_mutex);
+    const std::string cnt = countFresh ? g_spell_count : "";
+    const std::string nam = nameFresh ? g_spell_name : "";
+    if (!cnt.empty() || !nam.empty()) {
+      combined = cnt + "\t" + nam;
+    }
+  }
+  return env->NewStringUTF(combined.c_str());
 }
 
 extern "C" __attribute__((visibility("default"))) JNIEXPORT void JNICALL

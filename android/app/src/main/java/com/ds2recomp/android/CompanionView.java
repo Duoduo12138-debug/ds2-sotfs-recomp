@@ -53,7 +53,8 @@ final class CompanionView {
     private static final float RIGHT_COL_X = 724f;
     private static final float RIGHT_COL_W = 300f;
     private static final float CARD = 1.18f;           // 79x104 -> 93.2 x 122.7 px
-    private static final float EQUIP_TOP = 296f;       // ergonomic lower-right thumb zone
+    private static final float SPELL_TEXT_Y = 282f;    // spell cast count + name above spell card
+    private static final float EQUIP_TOP = 318f;       // shifted down +22px for spell text breathing room
     private static final float SOULS_Y = 708f;
     private static final float BASELINE = 22f;
 
@@ -85,6 +86,7 @@ final class CompanionView {
     private final android.graphics.RectF dst = new android.graphics.RectF();
     private final long[] slots = new long[5];  // left, right, spell, item, next
     private String itemCount = "", itemName = "";
+    private String spellCount = "", spellName = "";
     private long covenant;
     private CompanionState state = new CompanionState();
     private String signature = "";
@@ -163,6 +165,24 @@ final class CompanionView {
         return true;
     }
 
+    /** Updates captured spell cast count and name from PocketExtBridge; true if changed. */
+    boolean setSpellText(String combined) {
+        String cnt = "", nam = "";
+        if (combined != null && !combined.isEmpty()) {
+            int tab = combined.indexOf('\t');
+            if (tab >= 0) {
+                cnt = combined.substring(0, tab);
+                nam = combined.substring(tab + 1);
+            } else {
+                nam = combined;
+            }
+        }
+        if (cnt.equals(spellCount) && nam.equals(spellName)) return false;
+        spellCount = cnt;
+        spellName = nam;
+        return true;
+    }
+
     /** True when the picture changes. */
     boolean setState(CompanionState s) {
         long now = android.os.SystemClock.uptimeMillis();
@@ -182,6 +202,7 @@ final class CompanionView {
             hpShown = hpTrail = stShown = -1;
             java.util.Arrays.fill(slots, 0);
             itemCount = itemName = "";
+            spellCount = spellName = "";
             covenant = 0;
             signature = "";
         }
@@ -577,6 +598,9 @@ final class CompanionView {
         final float cx = RIGHT_COL_X + RIGHT_COL_W / 2f;
         final float fw = 79f * CARD, fh = 104f * CARD;
         final float top = EQUIP_TOP;
+        if (!spellCount.isEmpty() || !spellName.isEmpty()) {
+            drawSlotCaption(c, cx, SPELL_TEXT_Y, spellCount, spellName);
+        }
         card(c, 2, cx, top, CARD, slots[2]);                            // spell (DPAD_UP)
         card(c, 0, cx - fw * 1.04f, top + fh * 0.76f, CARD, slots[0]);  // left hand (DPAD_LEFT)
         card(c, 1, cx + fw * 1.04f, top + fh * 0.76f, CARD, slots[1]);  // right hand (DPAD_RIGHT)
@@ -589,19 +613,25 @@ final class CompanionView {
         }
 
         float ty = itemTop + fh + 12f;
+        drawSlotCaption(c, cx, ty, itemCount, itemName);
+    }
+
+    /** Draws centered count + name caption (used identically for spell above and belt item below). */
+    private void drawSlotCaption(Canvas c, float cx, float ty, String count, String name) {
+        if (count.isEmpty() && name.isEmpty()) return;
         float textSc = 0.92f;
-        float cw = itemCount.isEmpty() ? 0f : textWidth(itemCount, textSc) + 14f;
-        float nw = itemName.isEmpty() ? 0f : textWidth(itemName, textSc);
+        float cw = count.isEmpty() ? 0f : textWidth(count, textSc) + 14f;
+        float nw = name.isEmpty() ? 0f : textWidth(name, textSc);
         float totalW = cw + nw;
         if (totalW > RIGHT_COL_W - 16f && totalW > 0f) {
             textSc *= (RIGHT_COL_W - 16f) / totalW;
-            cw = itemCount.isEmpty() ? 0f : textWidth(itemCount, textSc) + 10f;
-            nw = itemName.isEmpty() ? 0f : textWidth(itemName, textSc);
+            cw = count.isEmpty() ? 0f : textWidth(count, textSc) + 10f;
+            nw = name.isEmpty() ? 0f : textWidth(name, textSc);
             totalW = cw + nw;
         }
         float x = cx - totalW / 2f;
-        if (!itemCount.isEmpty()) text(c, itemCount, x, ty, textSc, TEXT, -1);
-        if (!itemName.isEmpty()) text(c, itemName, x + cw, ty, textSc, TEXT, -1);
+        if (!count.isEmpty()) text(c, count, x, ty, textSc, TEXT, -1);
+        if (!name.isEmpty()) text(c, name, x + cw, ty, textSc, TEXT, -1);
     }
 
     private void card(Canvas c, int slotIdx, float cx, float top, float sc, long hash) {

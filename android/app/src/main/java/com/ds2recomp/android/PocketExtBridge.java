@@ -125,6 +125,24 @@ final class PocketExtBridge {
         }
     }
 
+    static void setSpellHudState(boolean hudActive, boolean hideEnabled) {
+        if (!loaded) return;
+        try {
+            nativeSetSpellHudState(hudActive, hideEnabled);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    static String getSpellText() {
+        if (!loaded) return "";
+        try {
+            String s = nativeGetSpellText();
+            return s != null ? s : "";
+        } catch (Throwable ignored) {
+            return "";
+        }
+    }
+
     static void setProbeEnabled(boolean enabled) {
         if (!loaded) return;
         try {
@@ -143,6 +161,8 @@ final class PocketExtBridge {
     }
 
     private static native boolean nativePoll(long pidHint, float[] outFloats, int[] outInts);
+    private static native void nativeSetSpellHudState(boolean hudActive, boolean hideEnabled);
+    private static native String nativeGetSpellText();
     private static native void nativeSetProbeEnabled(boolean enabled);
     private static native String nativeGetDebugStatus();
 }

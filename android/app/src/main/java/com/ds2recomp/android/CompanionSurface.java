@@ -114,8 +114,12 @@ final class CompanionSurface extends SurfaceView implements SurfaceHolder.Callba
             CompanionState st = CompanionState.parse(line);
             lastPlayerActive = st.player;
             lastPidHint = st.player ? st.pid : 0L;
+            boolean hideMain = CompanionScreen.hideOnMain(RuntimeActivity.renderPrefs(getContext()));
+            boolean paused = syncListener != null && syncListener.isGamePaused();
+            PocketExtBridge.setSpellHudState(st.player && st.hud && !paused, hideMain);
             updateBloodstainState(st);
             if (renderer.setState(st)) dirty = true;
+            if (renderer.setSpellText((st.player && st.hud) ? PocketExtBridge.getSpellText() : "")) dirty = true;
             if (syncListener != null && renderer.setGamePaused(syncListener.isGamePaused())) dirty = true;
             boolean inGame = renderer.inGame();  // what is drawn: a short gap without a player keeps the HUD
             if (lastInGame == null || lastInGame != inGame) {
@@ -358,6 +362,7 @@ final class CompanionSurface extends SurfaceView implements SurfaceHolder.Callba
 
     /** Stops drawing and ends the thread (the Presentation is going away). */
     void stop() {
+        PocketExtBridge.setSpellHudState(false, false);
         worker.post(() -> running = false);
         thread.quitSafely();
     }
